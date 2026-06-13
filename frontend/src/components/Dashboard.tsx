@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Layout, Tabs, Statistic, Row, Col, Card, Tag, Button, Input, Table, Drawer, Descriptions, Space, Progress } from 'antd'
+import { useState, useMemo } from 'react'
+import { Layout, Tabs, Statistic, Row, Col, Card, Tag, Button, Input, Table, Drawer, Descriptions, Space, Progress, Select } from 'antd'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts'
 import { useTaskStore } from '../store/tasks'
 import type { Task, TaskStatus } from '../types'
@@ -10,15 +10,59 @@ const STATUS_COLORS: Record<TaskStatus, string> = {
   pending: 'default', running: 'processing', success: 'success', failed: 'error', retry: 'warning'
 }
 
+const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
+  { value: 'pending', label: 'pending' },
+  { value: 'running', label: 'running' },
+  { value: 'success', label: 'success' },
+  { value: 'failed', label: 'failed' },
+  { value: 'retry', label: 'retry' },
+]
+
 export default function Dashboard() {
   const store = useTaskStore()
   const [newTaskName, setNewTaskName] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [filterStatus, setFilterStatus] = useState<TaskStatus | undefined>()
+  const [filterAssignee, setFilterAssignee] = useState<string | undefined>()
+  const [filterLabels, setFilterLabels] = useState<string[]>([])
+  const [filterNode, setFilterNode] = useState<string | undefined>()
+
+  const assigneeOptions = useMemo(
+    () => [...new Set(store.tasks.map(t => t.assignee))].map(a => ({ value: a, label: a })),
+    [store.tasks]
+  )
+  const labelOptions = useMemo(
+    () => [...new Set(store.tasks.flatMap(t => t.labels))].map(l => ({ value: l, label: l })),
+    [store.tasks]
+  )
+  const nodeOptions = useMemo(
+    () => [...new Set(store.tasks.map(t => t.node))].map(n => ({ value: n, label: n })),
+    [store.tasks]
+  )
+
+  const filteredTasks = useMemo(() => {
+    return store.tasks.filter(t => {
+      if (filterStatus && t.status !== filterStatus) return false
+      if (filterAssignee && t.assignee !== filterAssignee) return false
+      if (filterLabels.length > 0 && !filterLabels.some(l => t.labels.includes(l))) return false
+      if (filterNode && t.node !== filterNode) return false
+      return true
+    })
+  }, [store.tasks, filterStatus, filterAssignee, filterLabels, filterNode])
+
+  const clearFilters = () => {
+    setFilterStatus(undefined)
+    setFilterAssignee(undefined)
+    setFilterLabels([])
+    setFilterNode(undefined)
+  }
 
   const taskColumns = [
     { title: 'ID', dataIndex: 'id', key: 'id', width: 100 },
     { title: '名称', dataIndex: 'name', key: 'name' },
     { title: '状态', dataIndex: 'status', key: 'status', render: (s: TaskStatus) => <Tag color={STATUS_COLORS[s]}>{s}</Tag> },
+    { title: '负责人', dataIndex: 'assignee', key: 'assignee' },
+    { title: '标签', dataIndex: 'labels', key: 'labels', render: (labels: string[]) => labels.map(l => <Tag key={l}>{l}</Tag>) },
     { title: '节点', dataIndex: 'node', key: 'node' },
     { title: '重试', key: 'retries', render: (_: any, r: Task) => `${r.retries}/${r.maxRetries}` },
     { title: '耗时', key: 'duration', render: (_: any, r: Task) => r.duration ? `${(r.duration / 1000).toFixed(1)}s` : '-' },
@@ -31,9 +75,9 @@ export default function Dashboard() {
     )},
   ]
 
-  const successCount = store.tasks.filter(t => t.status === 'success').length
-  const failedCount = store.tasks.filter(t => t.status === 'failed').length
-  const runningCount = store.tasks.filter(t => t.status === 'running').length
+  const successCount = filteredTasks.filter(t => t.status === 'success').length
+  const failedCount = filteredTasks.filter(t => t.status === 'failed').length
+  const runningCount = filteredTasks.filter(t => t.status === 'running').length
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -49,7 +93,7 @@ export default function Dashboard() {
       <Content style={{ padding: 16 }}>
         {/* Stats */}
         <Row gutter={16} style={{ marginBottom: 16 }}>
-          <Col span={6}><Card><Statistic title="总任务" value={store.tasks.length} /></Card></Col>
+          <Col span={6}><Card><Statistic title="总任务" value={filteredTasks.length} /></Card></Col>
           <Col span={6}><Card><Statistic title="运行中" value={runningCount} valueStyle={{ color: '#1890ff' }} /></Card></Col>
           <Col span={6}><Card><Statistic title="成功" value={successCount} valueStyle={{ color: '#52c41a' }} /></Card></Col>
           <Col span={6}><Card><Statistic title="失败" value={failedCount} valueStyle={{ color: '#ff4d4f' }} /></Card></Col>
@@ -97,7 +141,55 @@ export default function Dashboard() {
             </Row>
           )},
           { key: 'tasks', label: '任务列表', children: (
-            <Table dataSource={store.tasks} columns={taskColumns} rowKey="id" size="small" pagination={{ pageSize: 10 }} />
+            <>
+              <Row gutter={12} style={{ marginBottom: 12 }} align="middle">
+                <Col>
+                  <Select
+                    placeholder="按状态"
+                    allowClear
+                    style={{ width: 130 }}
+                    options={STATUS_OPTIONS}
+                    value={filterStatus}
+                    onChange={v => setFilterStatus(v)}
+                  />
+                </Col>
+                <Col>
+                  <Select
+                    placeholder="按负责人"
+                    allowClear
+                    style={{ width: 130 }}
+                    options={assigneeOptions}
+                    value={filterAssignee}
+                    onChange={v => setFilterAssignee(v)}
+                  />
+                </Col>
+                <Col>
+                  <Select
+                    placeholder="按标签"
+                    allowClear
+                    mode="multiple"
+                    style={{ minWidth: 180 }}
+                    options={labelOptions}
+                    value={filterLabels}
+                    onChange={v => setFilterLabels(v)}
+                  />
+                </Col>
+                <Col>
+                  <Select
+                    placeholder="按节点"
+                    allowClear
+                    style={{ width: 160 }}
+                    options={nodeOptions}
+                    value={filterNode}
+                    onChange={v => setFilterNode(v)}
+                  />
+                </Col>
+                <Col>
+                  <Button onClick={clearFilters}>重置筛选</Button>
+                </Col>
+              </Row>
+              <Table dataSource={filteredTasks} columns={taskColumns} rowKey="id" size="small" pagination={{ pageSize: 10 }} />
+            </>
           )},
           { key: 'nodes', label: '集群节点', children: (
             <Row gutter={16}>
@@ -126,6 +218,8 @@ export default function Dashboard() {
                 <Descriptions.Item label="名称">{store.selectedTask.name}</Descriptions.Item>
                 <Descriptions.Item label="状态"><Tag color={STATUS_COLORS[store.selectedTask.status]}>{store.selectedTask.status}</Tag></Descriptions.Item>
                 <Descriptions.Item label="执行节点">{store.selectedTask.node}</Descriptions.Item>
+                <Descriptions.Item label="负责人">{store.selectedTask.assignee}</Descriptions.Item>
+                <Descriptions.Item label="标签">{store.selectedTask.labels.map(l => <Tag key={l}>{l}</Tag>)}</Descriptions.Item>
                 <Descriptions.Item label="重试次数">{store.selectedTask.retries}/{store.selectedTask.maxRetries}</Descriptions.Item>
                 <Descriptions.Item label="创建时间">{new Date(store.selectedTask.createdAt).toLocaleString()}</Descriptions.Item>
                 <Descriptions.Item label="耗时">{store.selectedTask.duration ? `${(store.selectedTask.duration / 1000).toFixed(1)}s` : '-'}</Descriptions.Item>

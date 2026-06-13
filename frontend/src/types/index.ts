@@ -6,6 +6,8 @@ export interface Task {
   name: string
   status: TaskStatus
   node: string
+  assignee: string
+  labels: string[]
   createdAt: number
   startedAt?: number
   completedAt?: number

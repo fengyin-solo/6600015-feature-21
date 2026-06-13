@@ -17,15 +17,21 @@ function mockNodes(): ClusterNode[] {
 
 function mockTasks(nodes: ClusterNode[]): Task[] {
   const names = ['data_sync', 'email_batch', 'report_gen', 'cache_warm', 'log_rotate', 'db_backup', 'index_rebuild', 'health_check']
+  const assignees = ['张三', '李四', '王五', '赵六']
+  const allLabels = ['urgent', 'backend', 'frontend', 'database', 'cron', 'manual']
   return Array.from({ length: 12 }, (_, i) => {
     const status: TaskStatus[] = ['pending', 'running', 'success', 'failed']
     const s = status[Math.floor(Math.random() * 4)]
     const node = nodes[Math.floor(Math.random() * nodes.length)]
+    const labelCount = 1 + Math.floor(Math.random() * 3)
+    const shuffled = [...allLabels].sort(() => Math.random() - 0.5)
     return {
       id: `task-${1000 + i}`,
       name: names[i % names.length],
       status: s,
       node: node.name,
+      assignee: assignees[Math.floor(Math.random() * assignees.length)],
+      labels: shuffled.slice(0, labelCount),
       createdAt: Date.now() - Math.floor(Math.random() * 600000),
       startedAt: s !== 'pending' ? Date.now() - Math.floor(Math.random() * 300000) : undefined,
       completedAt: (s === 'success' || s === 'failed') ? Date.now() - Math.floor(Math.random() * 60000) : undefined,
@@ -65,10 +71,13 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
   })),
   selectedTask: null,
   addTask: (name) => {
+    const assignees = ['张三', '李四', '王五', '赵六']
     const task: Task = {
       id: `task-${Date.now()}`,
       name, status: 'pending',
       node: get().nodes[Math.floor(Math.random() * get().nodes.length)].name,
+      assignee: assignees[Math.floor(Math.random() * assignees.length)],
+      labels: ['manual'],
       createdAt: Date.now(), retries: 0, maxRetries: 3, logs: [`[INFO] Task ${name} queued`],
     }
     set({ tasks: [task, ...get().tasks] })
